@@ -1,0 +1,2241 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>LifeAt Studio — Virtual Focus Workspace</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] },
+          colors: {
+            glass: 'rgba(18, 18, 24, 0.78)',
+            glassLight: 'rgba(255, 255, 255, 0.08)',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #0b0b10;
+      color: #f4f4f8;
+      user-select: none;
+    }
+
+    /* Animated Fallback Gradient Backdrop */
+    #ambient-fallback {
+      position: fixed; inset: 0; z-index: 0;
+      background-size: 300% 300%;
+      animation: gradientShift 22s ease infinite;
+      transition: background 1.2s ease;
+    }
+    @keyframes gradientShift {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    /* Fullscreen YouTube Video Cover (zero black bars) */
+    #video-bg-wrapper {
+      position: fixed; inset: 0; z-index: 1;
+      overflow: hidden; pointer-events: none;
+    }
+    #yt-bg-iframe {
+      position: absolute; top: 50%; left: 50%;
+      width: 100vw; height: 56.25vw;
+      min-height: 100vh; min-width: 177.78vh;
+      transform: translate(-50%, -50%) scale(1.06);
+      border: 0; pointer-events: none;
+      opacity: 0; transition: opacity 1s ease;
+    }
+    #yt-bg-iframe.loaded { opacity: 1; }
+
+    /* Dim Overlay */
+    #dim-overlay {
+      position: fixed; inset: 0; z-index: 2;
+      background: #000; pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    /* Glassmorphism Panels */
+    .glass-panel {
+      background: rgba(18, 18, 24, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    /* Floating Widget Base */
+    .widget {
+      position: fixed;
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      max-width: calc(100vw - 88px);
+      max-height: calc(100vh - 32px);
+    }
+    .widget.hidden-widget {
+      display: none !important;
+    }
+    .widget.collapsed .widget-body {
+      display: none !important;
+    }
+    .widget-header {
+      cursor: grab;
+      touch-action: none;
+    }
+    .widget-header:active {
+      cursor: grabbing;
+    }
+
+    /* Tabular numbers for clocks & timers */
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    /* Custom Sleek Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.32); }
+
+    /* Custom Range Sliders */
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      background: rgba(255, 255, 255, 0.14);
+      height: 5px; border-radius: 999px; outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #818cf8; cursor: pointer;
+      box-shadow: 0 0 8px rgba(129, 140, 248, 0.6);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.18); }
+
+    /* Dock Tooltip */
+    .dock-btn { position: relative; }
+    .dock-tooltip {
+      position: absolute; left: calc(100% + 12px); top: 50%;
+      transform: translateY(-50%) translateX(-4px);
+      background: rgba(15, 15, 22, 0.94);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: #f4f4f8; font-size: 12px; font-weight: 500;
+      padding: 5px 10px; border-radius: 8px; white-space: nowrap;
+      opacity: 0; pointer-events: none; transition: all 0.15s ease;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.45);
+      z-index: 9999;
+    }
+    .dock-btn:hover .dock-tooltip {
+      opacity: 1; transform: translateY(-50%) translateX(0);
+    }
+
+    /* Zen Mode */
+    body.zen-mode .widget,
+    body.zen-mode #top-hud {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+    body.zen-mode #left-dock {
+      opacity: 0.18;
+      transition: opacity 0.3s ease;
+    }
+    body.zen-mode #left-dock:hover {
+      opacity: 1;
+    }
+
+    /* Selectable inputs */
+    input, textarea, select { user-select: text; }
+
+    /* Task Check Animation */
+    .task-done-text {
+      text-decoration: line-through;
+      opacity: 0.48;
+    }
+  </style>
+</head>
+<body>
+  <!-- 1. AMBIENT BACKGROUND LAYERS -->
+  <div id="ambient-fallback"></div>
+  <div id="video-bg-wrapper">
+    <iframe id="yt-bg-iframe" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen title="Ambient Space Background"></iframe>
+  </div>
+  <div id="dim-overlay" style="opacity: 0.25;"></div>
+
+  <!-- 2. LEFT VERTICAL FROSTED-GLASS DOCK -->
+  <aside id="left-dock" class="fixed left-3 top-1/2 -translate-y-1/2 z-[900] glass-panel rounded-2xl py-2.5 px-1.5 flex flex-col items-center gap-1.5">
+    <button class="dock-btn w-10 h-10 rounded-xl flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 transition relative" data-widget="spaces" onclick="toggleWidget('spaces')">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z"/></svg>
+      <span class="dock-dot hidden absolute -left-0.5 w-1 h-4 rounded-full bg-indigo-400"></span>
+      <span class="dock-tooltip">Spaces</span>
+    </button>
+
+    <button class="dock-btn w-10 h-10 rounded-xl flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 transition relative" data-widget="timer" onclick="toggleWidget('timer')">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      <span class="dock-dot hidden absolute -left-0.5 w-1 h-4 rounded-full bg-indigo-400"></span>
+      <span class="dock-tooltip">Focus Timer</span>
+    </button>
+
+    <button class="dock-btn w-10 h-10 rounded-xl flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 transition relative" data-widget="media" onclick="toggleWidget('media')">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 9l10.5-3m0 6.553v3.75a2.25 2.25 0 01-1.632 2.163l-1.32.377a1.803 1.803 0 11-.99-3.467l2.31-.66a2.25 2.25 0 001.632-2.163zm0 0V2.25L9 5.25v10.303m0 0v3.75a2.25 2.25 0 01-1.632 2.163l-1.32.377a1.803 1.803 0 01-.99-3.467l2.31-.66A2.25 2.25 0 009 15.553z"/></svg>
+      <span class="dock-dot hidden absolute -left-0.5 w-1 h-4 rounded-full bg-indigo-400"></span>
+      <span class="dock-tooltip">Media Player</span>
+    </button>
+
+    <button class="dock-btn w-10 h-10 rounded-xl flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 transition relative" data-widget="sounds" onclick="toggleWidget('sounds')">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75"/></svg>
+      <span class="dock-dot hidden absolute -left-0.5 w-1 h-4 rounded-full bg-indigo-400"></span>
+      <span class="dock-tooltip">Ambient Sounds</span>
+    </button>
+
+    <button class="dock-btn w-10 h-10 rounded-xl flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 transition relative" data-widget="tasks" onclick="toggleWidget('tasks')">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      <span class="dock-dot hidden absolute -left-0.5 w-1 h-4 rounded-full bg-indigo-400"></span>
+      <span class="dock-tooltip">To-Do Lists</span>
+    </button>
+
+    <button class="dock-btn w-10 h-10 rounded-xl flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 transition relative" data-widget="notes" onclick="toggleWidget('notes')">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10"/></svg>
+      <span class="dock-dot hidden absolute -left-0.5 w-1 h-4 rounded-full bg-indigo-400"></span>
+      <span class="dock-tooltip">Notes</span>
+    </button>
+
+    <button class="dock-btn w-10 h-10 rounded-xl flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 transition relative" data-widget="planner" onclick="toggleWidget('planner')">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5"/></svg>
+      <span class="dock-dot hidden absolute -left-0.5 w-1 h-4 rounded-full bg-indigo-400"></span>
+      <span class="dock-tooltip">Daily Planner</span>
+    </button>
+
+    <div class="w-6 h-px bg-white/10 my-1"></div>
+
+    <button class="dock-btn w-10 h-10 rounded-xl flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 transition relative" onclick="openBackupModal()">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"/></svg>
+      <span class="dock-tooltip">Stats & Backup</span>
+    </button>
+
+    <button id="zen-btn" class="dock-btn w-10 h-10 rounded-xl flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 transition relative" onclick="toggleZenMode()">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+      <span class="dock-tooltip">Zen Mode (Z)</span>
+    </button>
+
+    <button class="dock-btn w-10 h-10 rounded-xl flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 transition relative" onclick="toggleFullscreen()">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15"/></svg>
+      <span class="dock-tooltip">Fullscreen</span>
+    </button>
+  </aside>
+
+  <!-- 3. TOP-RIGHT MINIMAL HUD -->
+  <header id="top-hud" class="fixed top-4 right-4 z-[850] flex items-center gap-2 transition-opacity duration-300">
+    <div class="glass-panel rounded-full px-3.5 py-1.5 flex items-center gap-2.5 text-xs">
+      <span id="hud-space-emoji" class="text-sm">☕</span>
+      <span id="hud-space-name" class="font-medium text-zinc-100 max-w-[160px] truncate">Rainy Tokyo Cafe</span>
+      <button onclick="shuffleSpace()" title="Shuffle Space" class="text-zinc-400 hover:text-white transition p-1 rounded-full hover:bg-white/10">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+      </button>
+      <button id="hud-audio-btn" onclick="toggleSpaceAudio()" title="Toggle Space Background Audio" class="text-zinc-400 hover:text-white transition p-1 rounded-full hover:bg-white/10">
+        <svg id="hud-audio-icon-muted" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.25 9.75L19.5 12m0 0l2.25 2.25M19.5 12l2.25-2.25M19.5 12l-2.25 2.25m-10.5-6l4.72-4.72a.75.75 0 011.28.531V19.94a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.506-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.395C2.806 8.757 3.63 8.25 4.51 8.25H6.75z"/></svg>
+        <svg id="hud-audio-icon-on" class="w-3.5 h-3.5 hidden text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z"/></svg>
+      </button>
+    </div>
+    <div class="glass-panel rounded-full px-3.5 py-1.5 text-xs font-semibold tabular-nums tracking-wide text-zinc-100" id="hud-clock">
+      00:00
+    </div>
+  </header>
+
+  <!-- 4. FLOATING DRAGGABLE WIDGETS -->
+
+  <!-- WIDGET 1: VIRTUAL SPACES BROWSER -->
+  <section id="widget-spaces" class="widget glass-panel w-[380px]" data-id="spaces">
+    <div class="widget-header flex items-center justify-between px-4 py-2.5 border-b border-white/10">
+      <div class="flex items-center gap-2 text-sm font-semibold">
+        <span>🌍</span><span>Spaces</span>
+      </div>
+      <div class="flex items-center gap-1">
+        <button onclick="collapseWidget('spaces')" class="w-6 h-6 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white text-xs">—</button>
+        <button onclick="toggleWidget('spaces')" class="w-6 h-6 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white text-xs">✕</button>
+      </div>
+    </div>
+    <div class="widget-body p-3.5 flex flex-col gap-3 max-h-[72vh] overflow-y-auto">
+      <!-- Origin / Error 153 Warning Banner (shown on file:// or sandboxed origins) -->
+      <div id="spaces-origin-warning" class="hidden bg-amber-500/15 border border-amber-400/30 rounded-xl p-2.5 text-[11px] text-amber-100 flex flex-col gap-2">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="font-semibold text-amber-300">YouTube Embed Restricted (Error 153)</div>
+            <p class="text-amber-100/80 mt-0.5 leading-snug">YouTube blocks embeds opened via <code class="bg-black/40 px-1 rounded">file://</code> or sandboxed previews without an HTTP/HTTPS referrer. Deploy on GitHub Pages or run <code class="bg-black/40 px-1 rounded">python -m http.server</code>.</p>
+          </div>
+          <button onclick="dismissOriginWarning()" class="text-amber-200/70 hover:text-white text-xs shrink-0" title="Dismiss">✕</button>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button onclick="toggleFallbackBackdrop(true)" class="px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/35 text-amber-100 font-medium transition">Use Animated Backdrop</button>
+          <button onclick="openCurrentSpaceOnYouTube()" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium transition">Open Video on YouTube ↗</button>
+        </div>
+      </div>
+
+      <!-- Category Emoji Tabs -->
+      <div id="space-category-tabs" class="flex flex-wrap gap-1.5"></div>
+
+      <!-- Active Space Quick Controls -->
+      <div class="bg-white/5 rounded-xl p-2.5 flex items-center justify-between gap-2 border border-white/5">
+        <button onclick="cycleSpace(-1)" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 flex items-center justify-center text-sm" title="Previous Space">‹</button>
+        <div class="flex-1 min-w-0 text-center">
+          <div id="space-current-title" class="text-xs font-semibold truncate">Rainy Tokyo Cafe</div>
+          <div id="space-current-cat" class="text-[11px] text-zinc-400">Cafe</div>
+        </div>
+        <button id="space-fav-btn" onclick="toggleFavoriteCurrentSpace()" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 flex items-center justify-center text-sm" title="Favorite Space">♡</button>
+        <button onclick="shuffleSpace()" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 flex items-center justify-center text-xs" title="Shuffle">🔀</button>
+        <button onclick="cycleSpace(1)" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 flex items-center justify-center text-sm" title="Next Space">›</button>
+      </div>
+
+      <!-- Spaces Grid / Custom Form Container -->
+      <div id="spaces-list-container" class="grid grid-cols-2 gap-2 max-h-[210px] overflow-y-auto pr-1"></div>
+
+      <!-- Custom Space Form (shown when ➕ Custom tab is active) -->
+      <form id="custom-space-form" class="hidden flex-col gap-2 bg-white/5 p-3 rounded-xl border border-white/10" onsubmit="addCustomSpace(event)">
+        <div class="text-xs font-semibold text-indigo-300">Add Custom YouTube Space</div>
+        <input id="custom-space-url" type="text" required placeholder="Paste YouTube URL (e.g. https://youtu.be/...)" class="w-full bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-indigo-400" />
+        <div class="flex gap-2">
+          <input id="custom-space-name" type="text" required placeholder="Space Name" class="flex-1 bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-indigo-400" />
+          <select id="custom-space-cat" class="bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs focus:outline-none">
+            <option value="cafe">☕ Cafe</option>
+            <option value="rain">🌧️ Rain</option>
+            <option value="nature">🌿 Nature</option>
+            <option value="city">🏙️ City</option>
+            <option value="anime">🎌 Anime</option>
+            <option value="library">📚 Library</option>
+            <option value="space">🌌 Space</option>
+          </select>
+        </div>
+        <button type="submit" class="w-full bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-medium py-1.5 rounded-lg transition">Save Custom Space</button>
+      </form>
+
+      <!-- Audio & Dim Controls -->
+      <div class="pt-2 border-t border-white/10 flex flex-col gap-2.5 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-zinc-300">Space Video Audio</span>
+          <button id="space-audio-pill" onclick="toggleSpaceAudio()" class="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-medium transition">Muted</button>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-zinc-300">Static/Animated Fallback</span>
+          <button id="space-fallback-pill" onclick="toggleFallbackBackdrop()" class="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-medium transition">Video On</button>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-zinc-300">YouTube Embed Host</span>
+          <button id="space-host-pill" onclick="toggleEmbedHost()" class="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-medium transition">youtube.com</button>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="text-zinc-300 whitespace-nowrap">Dim Backdrop</span>
+          <input id="dim-slider" type="range" min="0" max="80" value="25" class="flex-1" oninput="setDimOverlay(this.value)" />
+          <span id="dim-val" class="w-8 text-right text-zinc-400 tabular-nums">25%</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WIDGET 2: POMODORO & FOCUS TIMER (PRO) -->
+  <section id="widget-timer" class="widget glass-panel w-[330px]" data-id="timer">
+    <div class="widget-header flex items-center justify-between px-4 py-2.5 border-b border-white/10">
+      <div class="flex items-center gap-2 text-sm font-semibold">
+        <span>⏱️</span><span>Focus Timer</span>
+      </div>
+      <div class="flex items-center gap-1">
+        <button onclick="toggleTimerSettings()" title="Timer Settings" class="w-6 h-6 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white text-xs">⚙</button>
+        <button onclick="collapseWidget('timer')" class="w-6 h-6 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white text-xs">—</button>
+        <button onclick="toggleWidget('timer')" class="w-6 h-6 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white text-xs">✕</button>
+      </div>
+    </div>
+    <div class="widget-body p-4 flex flex-col gap-3.5">
+      <!-- Mode Switcher -->
+      <div class="grid grid-cols-4 gap-1 bg-black/30 p-1 rounded-xl text-[11px] font-medium">
+        <button class="timer-mode-btn py-1.5 rounded-lg transition" data-mode="pomodoro" onclick="setTimerMode('pomodoro')">Pomodoro</button>
+        <button class="timer-mode-btn py-1.5 rounded-lg transition" data-mode="short" onclick="setTimerMode('short')">Short</button>
+        <button class="timer-mode-btn py-1.5 rounded-lg transition" data-mode="long" onclick="setTimerMode('long')">Long</button>
+        <button class="timer-mode-btn py-1.5 rounded-lg transition" data-mode="stopwatch" onclick="setTimerMode('stopwatch')">Deep</button>
+      </div>
+
+      <!-- Time Display -->
+      <div class="text-center py-2">
+        <div id="timer-display" class="text-5xl font-bold tracking-tight tabular-nums text-white">25:00</div>
+        <div id="timer-session-label" class="text-xs text-zinc-400 mt-1">Session 1 of 4 • Focus</div>
+      </div>
+
+      <!-- Linked Task Banner -->
+      <div id="timer-linked-task" class="hidden bg-indigo-500/15 border border-indigo-400/30 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
+        <div class="min-w-0">
+          <div class="text-[10px] uppercase tracking-wider text-indigo-300 font-semibold">Focusing On</div>
+          <div id="timer-linked-task-text" class="truncate font-medium text-white"></div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button onclick="completeLinkedTask()" title="Mark Done" class="w-6 h-6 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 flex items-center justify-center">✓</button>
+          <button onclick="unlinkTask()" title="Unlink" class="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 text-zinc-300 flex items-center justify-center">✕</button>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="flex items-center justify-center gap-2.5">
+        <button id="timer-start-btn" onclick="toggleTimer()" class="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white font-semibold py-2.5 rounded-xl text-sm transition shadow-lg shadow-indigo-500/25">Start</button>
+        <button onclick="resetTimer()" title="Reset Timer" class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/15 flex items-center justify-center text-zinc-200 transition">↺</button>
+      </div>
+
+      <!-- Daily Stats Mini Bar -->
+      <div class="flex items-center justify-between text-[11px] text-zinc-400 bg-white/5 rounded-xl px-3 py-2">
+        <span>Today: <strong id="timer-today-mins" class="text-zinc-100">0m</strong></span>
+        <span>Sessions: <strong id="timer-today-sessions" class="text-zinc-100">0</strong></span>
+        <span>All-Time: <strong id="timer-total-mins" class="text-zinc-100">0m</strong></span>
+      </div>
+
+      <!-- Expandable Settings Panel -->
+      <div id="timer-settings-panel" class="hidden pt-3 border-t border-white/10 flex flex-col gap-2.5 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="font-semibold text-zinc-200">Presets</span>
+          <div class="flex gap-1.5">
+            <button onclick="applyTimerPreset(25,5,15)" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[11px]">25/5/15</button>
+            <button onclick="applyTimerPreset(50,10,20)" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[11px]">50/10/20</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <label class="flex flex-col gap-1 text-[11px] text-zinc-400">
+            Focus (m)
+            <input id="set-pomo" type="number" min="1" max="180" class="bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-white" onchange="saveTimerSettings()" />
+          </label>
+          <label class="flex flex-col gap-1 text-[11px] text-zinc-400">
+            Short (m)
+            <input id="set-short" type="number" min="1" max="60" class="bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-white" onchange="saveTimerSettings()" />
+          </label>
+          <label class="flex flex-col gap-1 text-[11px] text-zinc-400">
+            Long (m)
+            <input id="set-long" type="number" min="1" max="90" class="bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-white" onchange="saveTimerSettings()" />
+          </label>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-zinc-300">Auto-start Breaks & Focus</span>
+          <input id="set-autostart" type="checkbox" class="accent-indigo-500 w-4 h-4" onchange="saveTimerSettings()" />
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-zinc-300">Alarm Chime</span>
+          <div class="flex items-center gap-1.5">
+            <select id="set-chime" class="bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs" onchange="saveTimerSettings()">
+              <option value="bell">Bell</option>
+              <option value="chime">Soft Chime</option>
+              <option value="digital">Digital</option>
+              <option value="bowl">Singing Bowl</option>
+            </select>
+            <button onclick="playAlarmChime()" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px]">Test</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WIDGET 3: MEDIA PLAYER -->
+  <section id="widget-media" class="widget glass-panel w-[350px]" data-id="media">
+    <div class="widget-header flex items-center justify-between px-4 py-2.5 border-b border-white/10">
+      <div class="flex items-center gap-2 text-sm font-semibold">
+        <span>🎵</span><span>Media Player</span>
+      </div>
+      <div class="flex items-center gap-1">
+        <button onclick="collapseWidget('media')" class="w-6 h-6 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white text-xs">—</button>
+        <button onclick="toggleWidget('media')" class="w-6 h-6 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white text-xs">✕</button>
+      </div>
+    </div>
+    <div class="widget-body p-3.5 flex flex-col gap-3">
+      <!-- Origin / Error 153 Warning Banner -->
+      <div id="media-origin-warning" class="hidden bg-amber-500/15 border border-amber-400/30 rounded-xl p-2.5 text-[11px] text-amber-100 flex flex-col gap-2">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="font-semibold text-amber-300">YouTube Referrer Missing (Error 153)</div>
+            <p class="text-amber-100/80 mt-0.5 leading-snug">Run via GitHub Pages or <code class="bg-black/40 px-1 rounded">python -m http.server</code> for YouTube embeds, or open directly on YouTube.</p>
+          </div>
+          <button onclick="dismissOriginWarning()" class="text-amber-200/70 hover:text-white text-xs shrink-0" title="Dismiss">✕</button>
+        </div>
+        <button onclick="openCurrentMediaOnYouTube()" class="self-start px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium transition">Open Video on YouTube ↗</button>
+      </div>
+
+      <!-- URL Input -->
+      <form class="flex gap-1.5" onsubmit="loadMediaFromInput(event)">
+        <input id="media-url-input" type="text" placeholder="Spotify, YouTube, or Apple Music URL..." class="flex-1 bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-indigo-400" />
+        <button type="submit" class="px-3 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-xs font-medium text-white transition">Load</button>
+        <button type="button" onclick="saveCurrentMediaPreset()" title="Save to Favorites" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs transition">★</button>
+      </form>
+
+      <!-- Built-in & Saved Presets -->
+      <div id="media-presets-bar" class="flex flex-wrap gap-1.5"></div>
+
+      <!-- Embed Container -->
+      <div id="media-embed-container" class="w-full rounded-xl overflow-hidden bg-black/40 border border-white/10 min-h-[152px] flex items-center justify-center">
+        <span class="text-xs text-zinc-400">Select a preset or paste a link above</span>
+      </div>
+
+      <!-- Media Embed Host & Direct Open Bar -->
+      <div class="flex items-center justify-between text-[11px] text-zinc-400 pt-1 border-t border-white/10">
+        <button id="media-host-pill" onclick="toggleEmbedHost()" class="px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-zinc-200 transition">Host: youtube.com</button>
+        <button onclick="openCurrentMediaOnYouTube()" class="hover:text-white transition">Open on YouTube ↗</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- WIDGET 4: AMBIENT SOUNDBOARD (PRO - WEB AUDIO API) -->
+  <section id="widget-sounds" class="widget glass-panel w-[340px]" data-id="sounds">
+    <div class="widget-header flex items-center justify-between px-4 py-2.5 border-b border-white/10">
+      <div class="flex items-center gap-2 text-sm font-semibold">
+        <span>🎧</span><span>Ambient Soundboard</span>
+      </div>
+      <div class="flex items-center gap-1">
+        <button id="sounds-master-btn" onclick="toggleMasterSoundMute()" title="Master Mute" class="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-medium">Mute All</button>
+        <button onclick="collapseWidget('sounds')" class="w-6 h-6 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white text-xs">—</button>
+        <button onclick="toggleWidget('sounds')" class="w-6 h-6 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white text-xs">✕</button>
+      </div>
+    </div>
+    <div class="widget-body p-3.5 flex flex-col gap-3 max-h-[68vh] overflow-y-auto">
+      <!-- Mix Presets -->
+      <div class="flex items-center gap-1.5">
+        <select id="sound-mix-select" onchange="loadSoundMixPreset(this.value)" class="flex-1 bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs">
+          <option value="">Load Soundscape Mix...</option>
+        </select>
+        <button onclick="saveSoundMixPreset()" class="px-2.5 py-1.5 rounded-lg bg-indigo-500/80 hover:bg-indigo-500 text-xs font-medium transition">Save Mix</button>
+        <button onclick="resetAllSounds()" title="Zero All" class="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs">↺</button>
+      </div>
+      <!-- 10 Sound Sliders -->
+      <div id="soundboard-list" class="flex flex-col gap-2.5"></div>
+    </div>
+  </section>
+
+  <!-- WIDGET 5: UNLIMITED TO-DO LISTS & TASKS (PRO) -->
+  <section id="widget-tasks" class="widget glass-panel w-[370px]" data-id="tasks">
+    <div class="widget-header flex items-center justify-between px-4 py-2.5 border-b border-white/10">
+      <div class="flex items-center gap-2 text-sm font-semibold">
+        <span>✅</span><span>Tasks</span>
+      </div>
+      <div class="flex items-center gap-1">
+        <button onclick="collapseWidget('tasks')" class="w-6 h-6 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white text-xs">—</button>
+        <button onclick="toggleWidget('tasks')" class="w-6 h-6 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white text-xs">✕</button>
+      </div>
+    </div>
+    <div class="widget-body p-3.5 flex flex-col gap-3 max-h-[70vh]">
+      <!-- Lists Tabs -->
+      <div class="flex items-center gap-1.5 overflow-x-auto pb-1" id="task-lists-tabs"></div>
+
+      <!-- Add Task Form -->
+      <form class="flex flex-col gap-2 bg-white/5 p-2.5 rounded-xl border border-white/10" onsubmit="addTask(event)">
+        <input id="new-task-title" type="text" required placeholder="Add a new task..." class="w-full bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-indigo-400" />
+        <div class="flex items-center gap-1.5">
+          <select id="new-task-priority" class="bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-[11px]">
+            <option value="med">Med Priority</option>
+            <option value="high">High Priority</option>
+            <option value="low">Low Priority</option>
+          </select>
+          <input id="new-task-tag" type="text" placeholder="Tag" class="w-20 bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-[11px]" />
+          <input id="new-task-due" type="date" class="flex-1 bg-black/40 border border-white/10 rounded-lg px-1.5 py-1 text-[11px]" />
+          <button type="submit" class="px-3 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-xs font-medium text-white">Add</button>
+        </div>
+      </form>
+
+      <!-- Filter Bar -->
+      <div class="flex items-center justify-between text-[11px]">
+        <div class="flex gap-1">
+          <button class="task-filter-btn px-2 py-0.5 rounded-md bg-indigo-500/30 text-indigo-200" data-filter="all" onclick="setTaskFilter('all')">All</button>
+          <button class="task-filter-btn px-2 py-0.5 rounded-md hover:bg-white/10 text-zinc-400" data-filter="active" onclick="setTaskFilter('active')">Active</button>
+          <button class="task-filter-btn px-2 py-0.5 rounded-md hover:bg-white/10 text-zinc-400" data-filter="completed" onclick="setTaskFilter('completed')">Done</button>
+        </div>
+        <span id="tasks-count-label" class="text-zinc-400">0 tasks</span>
+      </div>
+
+      <!-- Tasks List -->
+      <div id="tasks-container" class="flex flex-col gap-1.5 overflow-y-auto max-h-[260px] pr-1"></div>
+    </div>
+  </section>
+
+  <!-- WIDGET 6: UNLIMITED NOTES (PRO) -->
+  <section id="widget-notes" class="widget glass-panel w-[540px]" data-id="notes">
+    <div class="widget-header flex items-center justify-between px-4 py-2.5 border-b border-white/10">
+      <div class="flex items-center gap-2 text-sm font-semibold">
+        <span>📝</span><span>Notes</span>
+      </div>
+      <div class="flex items-center gap-1">
+        <button onclick="collapseWidget('notes')" class="w-6 h-6 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white text-xs">—</button>
+        <button onclick="toggleWidget('notes')" class="w-6 h-6 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white text-xs">✕</button>
+      </div>
+    </div>
+    <div class="widget-body flex h-[400px]">
+      <!-- Notes Sidebar -->
+      <div class="w-[185px] border-r border-white/10 p-2.5 flex flex-col gap-2 bg-black/20">
+        <div class="flex gap-1.5">
+          <input id="notes-search" type="text" placeholder="Search..." oninput="renderNotesList()" class="flex-1 min-w-0 bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-indigo-400" />
+          <button onclick="createNewNote()" title="New Note" class="px-2 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-xs font-bold text-white">+</button>
+        </div>
+        <div id="notes-list" class="flex-1 overflow-y-auto flex flex-col gap-1 pr-0.5"></div>
+      </div>
+      <!-- Note Editor -->
+      <div class="flex-1 p-3 flex flex-col gap-2 min-w-0">
+        <div class="flex items-center gap-2">
+          <input id="note-title-input" type="text" placeholder="Note title..." oninput="updateActiveNote()" class="flex-1 bg-transparent text-sm font-semibold focus:outline-none text-white" />
+          <button id="note-pin-btn" onclick="togglePinActiveNote()" title="Pin Note" class="w-7 h-7 rounded-lg hover:bg-white/10 text-xs flex items-center justify-center">📌</button>
+          <button onclick="deleteActiveNote()" title="Delete Note" class="w-7 h-7 rounded-lg hover:bg-red-500/20 text-zinc-400 hover:text-red-300 text-xs flex items-center justify-center">🗑</button>
+        </div>
+        <input id="note-tags-input" type="text" placeholder="Tags (comma separated)..." oninput="updateActiveNote()" class="bg-black/30 border border-white/10 rounded-lg px-2 py-1 text-[11px] text-indigo-300 focus:outline-none" />
+        <!-- Formatting Toolbar -->
+        <div class="flex items-center gap-1 border-y border-white/10 py-1 text-[11px]">
+          <button onclick="insertNoteFormat('**', '**')" class="px-2 py-0.5 rounded hover:bg-white/10 font-bold" title="Bold">B</button>
+          <button onclick="insertNoteFormat('\n- ', '')" class="px-2 py-0.5 rounded hover:bg-white/10" title="Bullet List">• List</button>
+          <button onclick="insertNoteFormat('\n- [ ] ', '')" class="px-2 py-0.5 rounded hover:bg-white/10" title="Checklist">☑ Check</button>
+          <button onclick="insertNoteTimestamp()" class="px-2 py-0.5 rounded hover:bg-white/10" title="Insert Timestamp">🕒 Time</button>
+          <span id="note-word-count" class="ml-auto text-[10px] text-zinc-400 tabular-nums">0 words</span>
+        </div>
+        <textarea id="note-body-input" placeholder="Start writing... (auto-saves instantly)" oninput="updateActiveNote()" class="flex-1 bg-transparent resize-none text-xs leading-relaxed text-zinc-200 focus:outline-none"></textarea>
+      </div>
+    </div>
+  </section>
+
+  <!-- WIDGET 7: DAILY PLANNER & MULTIPLE CALENDARS (PRO) -->
+  <section id="widget-planner" class="widget glass-panel w-[560px]" data-id="planner">
+    <div class="widget-header flex items-center justify-between px-4 py-2.5 border-b border-white/10">
+      <div class="flex items-center gap-2 text-sm font-semibold">
+        <span>📅</span><span>Daily Planner</span>
+      </div>
+      <div class="flex items-center gap-1">
+        <button onclick="collapseWidget('planner')" class="w-6 h-6 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white text-xs">—</button>
+        <button onclick="toggleWidget('planner')" class="w-6 h-6 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white text-xs">✕</button>
+      </div>
+    </div>
+    <div class="widget-body flex h-[430px]">
+      <!-- Calendars Sidebar -->
+      <div class="w-[165px] border-r border-white/10 p-3 flex flex-col gap-3 bg-black/20">
+        <div class="text-xs font-semibold text-zinc-300">Calendars</div>
+        <div id="planner-calendars-list" class="flex flex-col gap-1.5 flex-1 overflow-y-auto"></div>
+        <form class="flex flex-col gap-1.5 pt-2 border-t border-white/10" onsubmit="addCalendar(event)">
+          <input id="new-cal-name" type="text" required placeholder="New calendar..." class="bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-[11px]" />
+          <div class="flex items-center gap-1.5">
+            <input id="new-cal-color" type="color" value="#38bdf8" class="w-7 h-6 rounded bg-transparent cursor-pointer" />
+            <button type="submit" class="flex-1 bg-white/10 hover:bg-white/20 rounded-lg py-1 text-[11px] font-medium">+ Add</button>
+          </div>
+        </form>
+      </div>
+      <!-- Hourly Schedule -->
+      <div class="flex-1 flex flex-col min-w-0">
+        <div class="p-2.5 border-b border-white/10 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1">
+            <button onclick="shiftPlannerDate(-1)" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/15 text-xs">‹</button>
+            <button onclick="setPlannerToday()" class="px-2.5 h-7 rounded-lg bg-white/5 hover:bg-white/15 text-xs font-medium">Today</button>
+            <button onclick="shiftPlannerDate(1)" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/15 text-xs">›</button>
+          </div>
+          <div id="planner-date-label" class="text-xs font-semibold text-zinc-100"></div>
+          <button onclick="openEventModal()" class="px-2.5 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-xs font-medium text-white">+ Block</button>
+        </div>
+        <div id="planner-timeline" class="flex-1 overflow-y-auto p-2.5 flex flex-col gap-1"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. MODALS (PLANNER EVENT, BACKUP/STATS, CONFIRM RESET) -->
+
+  <!-- Add/Edit Planner Block Modal -->
+  <div id="event-modal" class="hidden fixed inset-0 z-[1100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <form class="glass-panel rounded-2xl w-full max-w-sm p-5 flex flex-col gap-3" onsubmit="savePlannerEvent(event)">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-semibold">Schedule Time Block</h3>
+        <button type="button" onclick="closeEventModal()" class="text-zinc-400 hover:text-white text-sm">✕</button>
+      </div>
+      <input id="ev-title" type="text" required placeholder="Block title (e.g. Deep Study)" class="bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-400" />
+      <div class="grid grid-cols-2 gap-2">
+        <label class="text-[11px] text-zinc-400 flex flex-col gap-1">Start Hour
+          <select id="ev-start" class="bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white"></select>
+        </label>
+        <label class="text-[11px] text-zinc-400 flex flex-col gap-1">End Hour
+          <select id="ev-end" class="bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white"></select>
+        </label>
+      </div>
+      <label class="text-[11px] text-zinc-400 flex flex-col gap-1">Calendar
+        <select id="ev-cal" class="bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white"></select>
+      </label>
+      <textarea id="ev-notes" rows="2" placeholder="Optional notes..." class="bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs resize-none focus:outline-none"></textarea>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="closeEventModal()" class="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs">Cancel</button>
+        <button type="submit" class="px-4 py-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-xs font-semibold text-white">Save Block</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Stats, Storage & Backup Modal -->
+  <div id="backup-modal" class="hidden fixed inset-0 z-[1100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl w-full max-w-md p-5 flex flex-col gap-4">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <h3 class="text-sm font-semibold">📊 Stats, Storage & GitHub Pages Backup</h3>
+        <button onclick="closeBackupModal()" class="text-zinc-400 hover:text-white text-sm">✕</button>
+      </div>
+
+      <!-- Focus Stats -->
+      <div class="grid grid-cols-3 gap-2 text-center">
+        <div class="bg-white/5 rounded-xl p-3 border border-white/5">
+          <div id="stat-today" class="text-lg font-bold text-indigo-400 tabular-nums">0m</div>
+          <div class="text-[11px] text-zinc-400">Today Focus</div>
+        </div>
+        <div class="bg-white/5 rounded-xl p-3 border border-white/5">
+          <div id="stat-alltime" class="text-lg font-bold text-emerald-400 tabular-nums">0m</div>
+          <div class="text-[11px] text-zinc-400">All-Time</div>
+        </div>
+        <div class="bg-white/5 rounded-xl p-3 border border-white/5">
+          <div id="stat-sessions" class="text-lg font-bold text-amber-400 tabular-nums">0</div>
+          <div class="text-[11px] text-zinc-400">Sessions</div>
+        </div>
+      </div>
+
+      <!-- localStorage Meter -->
+      <div class="bg-white/5 rounded-xl p-3 border border-white/5 flex flex-col gap-1.5">
+        <div class="flex justify-between text-xs">
+          <span class="text-zinc-300">LocalStorage Usage</span>
+          <span id="storage-usage-text" class="font-semibold tabular-nums text-zinc-100">0 KB / 5,120 KB</span>
+        </div>
+        <div class="w-full h-2 bg-black/40 rounded-full overflow-hidden">
+          <div id="storage-usage-bar" class="h-full bg-indigo-500 rounded-full transition-all" style="width: 1%;"></div>
+        </div>
+        <p class="text-[11px] text-zinc-400">All your spaces, tasks, notes, planner blocks, and sound mixes are stored locally in your browser.</p>
+      </div>
+
+      <!-- Export / Import -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <button onclick="exportWorkspace()" class="bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-semibold py-2.5 rounded-xl transition">⬇ Export (.json)</button>
+        <label class="bg-white/10 hover:bg-white/15 text-zinc-100 text-xs font-semibold py-2.5 rounded-xl transition text-center cursor-pointer">
+          ⬆ Import (.json)
+          <input type="file" accept=".json" class="hidden" onchange="importWorkspace(event)" />
+        </label>
+      </div>
+
+      <!-- Reset -->
+      <div class="pt-2 border-t border-white/10 flex items-center justify-between">
+        <span class="text-[11px] text-zinc-400">Need a fresh start?</span>
+        <button onclick="openResetConfirm()" class="px-3 py-1.5 rounded-xl bg-red-500/20 hover:bg-red-500/35 text-red-300 text-xs font-medium transition">Reset Workspace</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Reset Confirmation Modal (No native confirm()) -->
+  <div id="reset-confirm-modal" class="hidden fixed inset-0 z-[1200] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl w-full max-w-xs p-5 flex flex-col gap-3 text-center">
+      <div class="text-2xl">⚠️</div>
+      <h4 class="text-sm font-semibold">Reset Entire Workspace?</h4>
+      <p class="text-xs text-zinc-400">This will erase all custom spaces, tasks, notes, planner events, and stats from localStorage.</p>
+      <div class="flex gap-2 mt-2">
+        <button onclick="closeResetConfirm()" class="flex-1 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs">Cancel</button>
+        <button onclick="confirmResetWorkspace()" class="flex-1 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs font-semibold">Yes, Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[1500] glass-panel px-4 py-2 rounded-full text-xs font-medium text-white opacity-0 pointer-events-none transition-all duration-300 translate-y-2"></div>
+
+  <script>
+    /* =========================================================================
+       1. STATE MANAGEMENT & LOCALSTORAGE PERSISTENCE
+    ========================================================================= */
+    const STORAGE_KEY = 'lifeat_studio_workspace_v1';
+
+    const SPACE_CATEGORIES = [
+      { id: 'cafe', emoji: '☕', label: 'Cafe', gradient: 'linear-gradient(135deg, #2c1e16, #1a120e, #3b261c)' },
+      { id: 'rain', emoji: '🌧️', label: 'Rain', gradient: 'linear-gradient(135deg, #0f172a, #1e293b, #0c1425)' },
+      { id: 'nature', emoji: '🌿', label: 'Nature', gradient: 'linear-gradient(135deg, #0b2419, #133828, #071912)' },
+      { id: 'city', emoji: '🏙️', label: 'City', gradient: 'linear-gradient(135deg, #17122b, #2b183d, #0f172a)' },
+      { id: 'anime', emoji: '🎌', label: 'Anime', gradient: 'linear-gradient(135deg, #261433, #3d1c3d, #18182e)' },
+      { id: 'library', emoji: '📚', label: 'Library', gradient: 'linear-gradient(135deg, #241914, #1c1512, #2e2018)' },
+      { id: 'space', emoji: '🌌', label: 'Space', gradient: 'linear-gradient(135deg, #070714, #141230, #050a18)' },
+      { id: 'favorites', emoji: '⭐', label: 'Favs', gradient: 'linear-gradient(135deg, #1e1b2e, #12121a, #241f38)' },
+      { id: 'custom', emoji: '➕', label: 'Custom', gradient: 'linear-gradient(135deg, #161622, #1f1b33, #11111a)' }
+    ];
+
+    const DEFAULT_SPACES = [
+      { id: 'sp-1', name: 'Rainy Tokyo Cafe', category: 'cafe', videoId: 'jfKfPfyJRdk' },
+      { id: 'sp-2', name: 'Cozy Parisian Coffee Shop', category: 'cafe', videoId: 'lP26UCnoH9s' },
+      { id: 'sp-3', name: 'Rainy Window Night', category: 'rain', videoId: 'mPZkdNFkNps' },
+      { id: 'sp-4', name: 'Cozy Cabin Fireplace Rain', category: 'rain', videoId: 'L_LUpnjgPso' },
+      { id: 'sp-5', name: 'Swiss Alps Morning', category: 'nature', videoId: 'BHACKCNDMW8' },
+      { id: 'sp-6', name: 'Kyoto Forest Stream', category: 'nature', videoId: 'eKFTSSKCzWA' },
+      { id: 'sp-7', name: 'Seoul Midnight Drive', category: 'city', videoId: '4xDzrJKXOOY' },
+      { id: 'sp-8', name: 'Cyberpunk Rainy City', category: 'city', videoId: 'S_MOd40zlYU' },
+      { id: 'sp-9', name: 'Lofi Girl Study Room', category: 'anime', videoId: 'jfKfPfyJRdk' },
+      { id: 'sp-10', name: 'Synthwave Boy Night', category: 'anime', videoId: '4xDzrJKXOOY' },
+      { id: 'sp-11', name: 'Oxford Dark Academia Library', category: 'library', videoId: '4vIQON2fDWM' },
+      { id: 'sp-12', name: 'Rainy Hogwarts Study Hall', category: 'library', videoId: 'p01K32m9h2A' },
+      { id: 'sp-13', name: 'Deep Space Nebula Drift', category: 'space', videoId: '1w7OgIMMRc4' },
+      { id: 'sp-14', name: 'Earth from ISS Orbit', category: 'space', videoId: 'xRPjKQtRXR8' }
+    ];
+
+    const DEFAULT_MEDIA_PRESETS = [
+      { id: 'mp-1', name: 'Lofi Beats', url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk', builtIn: true },
+      { id: 'mp-2', name: 'Synthwave', url: 'https://www.youtube.com/watch?v=4xDzrJKXOOY', builtIn: true },
+      { id: 'mp-3', name: 'Classical Study', url: 'https://open.spotify.com/playlist/37i9dQZF1DWWEJlAGA9gs0', builtIn: true },
+      { id: 'mp-4', name: 'Cozy Jazz', url: 'https://www.youtube.com/watch?v=Dx5qFachd3A', builtIn: true }
+    ];
+
+    function getTodayISO() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function getDefaultState() {
+      return {
+        currentSpaceId: 'sp-1',
+        activeSpaceCategory: 'cafe',
+        customSpaces: [],
+        favoriteSpaceIds: ['sp-1', 'sp-3'],
+        spaceAudioOn: false,
+        useNoCookieEmbed: false,
+        useFallbackBackdrop: false,
+        dismissedOriginWarning: false,
+        dimOverlay: 25,
+        widgets: {
+          spaces: { open: false, x: 76, y: 24, z: 10 },
+          timer: { open: true, x: 76, y: 24, z: 12 },
+          media: { open: false, x: 76, y: 380, z: 11 },
+          sounds: { open: false, x: 430, y: 24, z: 11 },
+          tasks: { open: true, x: 430, y: 24, z: 13 },
+          notes: { open: false, x: 160, y: 120, z: 11 },
+          planner: { open: false, x: 220, y: 80, z: 11 }
+        },
+        timer: {
+          mode: 'pomodoro',
+          durations: { pomodoro: 25, short: 5, long: 15 },
+          autoStart: false,
+          chime: 'bell',
+          sessionCount: 1,
+          linkedTaskId: null,
+          stats: { todayDate: getTodayISO(), todayMins: 0, todaySessions: 0, totalMins: 0, totalSessions: 0 }
+        },
+        media: {
+          currentUrl: DEFAULT_MEDIA_PRESETS[0].url,
+          savedPresets: []
+        },
+        sounds: {
+          volumes: { rain: 0, thunder: 0, brown: 0, pink: 0, white: 0, ocean: 0, fire: 0, wind: 0, gamma: 0, alpha: 0 },
+          savedMixes: [
+            { name: 'Cozy Rainy Focus', volumes: { rain: 0.45, fire: 0.3, brown: 0.15 } },
+            { name: 'Deep Gamma Flow', volumes: { brown: 0.25, gamma: 0.35 } }
+          ]
+        },
+        tasks: {
+          lists: [
+            { id: 'list-study', name: 'Study', color: '#818cf8' },
+            { id: 'list-work', name: 'Work', color: '#34d399' },
+            { id: 'list-personal', name: 'Personal', color: '#f472b6' }
+          ],
+          activeListId: 'list-study',
+          filter: 'all',
+          items: [
+            { id: 't-1', listId: 'list-study', title: 'Review lecture notes & summarize', priority: 'high', tag: 'Focus', due: getTodayISO(), done: false },
+            { id: 't-2', listId: 'list-study', title: 'Complete 2 Pomodoro deep work sessions', priority: 'med', tag: 'Goal', due: '', done: false }
+          ]
+        },
+        notes: {
+          activeNoteId: 'n-1',
+          items: [
+            { id: 'n-1', title: 'Welcome to LifeAt Studio', tags: 'welcome, tips', pinned: true, body: 'Press Space to start/pause your Focus Timer.\nPress Z to toggle Zen Mode.\n\n- [ ] Customize your ambient space\n- [ ] Mix your favorite soundscape\n- [ ] Export a JSON backup anytime', updatedAt: Date.now() }
+          ]
+        },
+        planner: {
+          calendars: [
+            { id: 'cal-deep', name: 'Deep Work', color: '#818cf8', visible: true },
+            { id: 'cal-study', name: 'Classes / Study', color: '#38bdf8', visible: true },
+            { id: 'cal-personal', name: 'Personal', color: '#f472b6', visible: true },
+            { id: 'cal-health', name: 'Health', color: '#34d399', visible: true }
+          ],
+          events: [
+            { id: 'ev-1', date: getTodayISO(), start: 9, end: 11, calId: 'cal-deep', title: 'Morning Deep Focus Block', notes: 'No distractions' },
+            { id: 'ev-2', date: getTodayISO(), start: 14, end: 15, calId: 'cal-study', title: 'Reading & Review', notes: '' }
+          ]
+        }
+      };
+    }
+
+    let state = loadState();
+    let topZIndex = 30;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return getDefaultState();
+        const parsed = JSON.parse(raw);
+        const def = getDefaultState();
+        // Merge top-level keys safely
+        return { ...def, ...parsed, timer: { ...def.timer, ...(parsed.timer || {}) }, tasks: { ...def.tasks, ...(parsed.tasks || {}) }, notes: { ...def.notes, ...(parsed.notes || {}) }, planner: { ...def.planner, ...(parsed.planner || {}) } };
+      } catch (e) {
+        return getDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        showToast('Storage quota warning: consider exporting a backup.');
+      }
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('opacity-0', 'translate-y-2');
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.add('opacity-0', 'translate-y-2'), 2600);
+    }
+
+    /* =========================================================================
+       2. CLOCK, ZEN MODE, FULLSCREEN & DRAGGABLE WIDGET MANAGER
+    ========================================================================= */
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('hud-clock').textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    function toggleZenMode() {
+      document.body.classList.toggle('zen-mode');
+      const isZen = document.body.classList.contains('zen-mode');
+      document.getElementById('zen-btn').classList.toggle('text-indigo-400', isZen);
+      showToast(isZen ? 'Zen Mode ON (Press Z or Esc to exit)' : 'Zen Mode OFF');
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => showToast('Fullscreen blocked by browser'));
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    function initWidgets() {
+      document.querySelectorAll('.widget').forEach(el => {
+        const id = el.dataset.id;
+        const cfg = state.widgets[id] || { open: false, x: 80, y: 40, z: 10 };
+        el.style.left = Math.min(cfg.x, Math.max(64, window.innerWidth - 360)) + 'px';
+        el.style.top = Math.min(cfg.y, Math.max(16, window.innerHeight - 120)) + 'px';
+        el.style.zIndex = cfg.z || 10;
+        topZIndex = Math.max(topZIndex, (cfg.z || 10) + 1);
+        el.classList.toggle('hidden-widget', !cfg.open);
+        updateDockDot(id, cfg.open);
+
+        el.addEventListener('mousedown', () => bringToFront(id));
+        el.addEventListener('touchstart', () => bringToFront(id), { passive: true });
+        makeDraggable(el, id);
+      });
+    }
+
+    function updateDockDot(id, isOpen) {
+      const btn = document.querySelector(`.dock-btn[data-widget="${id}"]`);
+      if (!btn) return;
+      const dot = btn.querySelector('.dock-dot');
+      if (dot) dot.classList.toggle('hidden', !isOpen);
+      btn.classList.toggle('bg-white/10', isOpen);
+      btn.classList.toggle('text-white', isOpen);
+    }
+
+    function bringToFront(id) {
+      const el = document.getElementById(`widget-${id}`);
+      if (!el) return;
+      topZIndex++;
+      el.style.zIndex = topZIndex;
+      if (state.widgets[id]) {
+        state.widgets[id].z = topZIndex;
+        saveState();
+      }
+    }
+
+    function toggleWidget(id) {
+      const el = document.getElementById(`widget-${id}`);
+      if (!el) return;
+      const isOpen = el.classList.contains('hidden-widget');
+      el.classList.toggle('hidden-widget', !isOpen);
+      if (isOpen) bringToFront(id);
+      if (!state.widgets[id]) state.widgets[id] = { open: isOpen, x: 80, y: 40, z: topZIndex };
+      state.widgets[id].open = isOpen;
+      updateDockDot(id, isOpen);
+      saveState();
+    }
+
+    function collapseWidget(id) {
+      const el = document.getElementById(`widget-${id}`);
+      if (el) el.classList.toggle('collapsed');
+    }
+
+    function makeDraggable(el, id) {
+      const header = el.querySelector('.widget-header');
+      let dragging = false, startX = 0, startY = 0, origX = 0, origY = 0;
+
+      const onStart = (clientX, clientY) => {
+        dragging = true;
+        bringToFront(id);
+        startX = clientX; startY = clientY;
+        origX = el.offsetLeft; origY = el.offsetTop;
+      };
+      const onMove = (clientX, clientY) => {
+        if (!dragging) return;
+        const nx = Math.max(64, Math.min(window.innerWidth - 100, origX + (clientX - startX)));
+        const ny = Math.max(8, Math.min(window.innerHeight - 48, origY + (clientY - startY)));
+        el.style.left = nx + 'px';
+        el.style.top = ny + 'px';
+      };
+      const onEnd = () => {
+        if (!dragging) return;
+        dragging = false;
+        if (state.widgets[id]) {
+          state.widgets[id].x = el.offsetLeft;
+          state.widgets[id].y = el.offsetTop;
+          saveState();
+        }
+      };
+
+      header.addEventListener('mousedown', e => {
+        if (e.target.closest('button')) return;
+        onStart(e.clientX, e.clientY);
+      });
+      window.addEventListener('mousemove', e => onMove(e.clientX, e.clientY));
+      window.addEventListener('mouseup', onEnd);
+
+      header.addEventListener('touchstart', e => {
+        if (e.target.closest('button')) return;
+        const t = e.touches[0];
+        onStart(t.clientX, t.clientY);
+      }, { passive: true });
+      window.addEventListener('touchmove', e => {
+        if (!dragging) return;
+        const t = e.touches[0];
+        onMove(t.clientX, t.clientY);
+      }, { passive: true });
+      window.addEventListener('touchend', onEnd);
+    }
+
+    /* =========================================================================
+       3. VIRTUAL SPACES ENGINE
+    ========================================================================= */
+    function isSandboxedOrigin() {
+      return window.location.protocol === 'file:' || window.location.origin === 'null';
+    }
+
+    function getYouTubeEmbedBase() {
+      return state.useNoCookieEmbed
+        ? 'https://www.youtube-nocookie.com/embed'
+        : 'https://www.youtube.com/embed';
+    }
+
+    function getOriginParam() {
+      if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+        return `&origin=${encodeURIComponent(window.location.origin)}`;
+      }
+      return '';
+    }
+
+    function updateOriginWarningUI() {
+      const show = isSandboxedOrigin() && !state.dismissedOriginWarning;
+      const spWarn = document.getElementById('spaces-origin-warning');
+      const mdWarn = document.getElementById('media-origin-warning');
+      if (spWarn) spWarn.classList.toggle('hidden', !show);
+      if (mdWarn) mdWarn.classList.toggle('hidden', !show);
+    }
+
+    function dismissOriginWarning() {
+      state.dismissedOriginWarning = true;
+      saveState();
+      updateOriginWarningUI();
+    }
+
+    function updateEmbedSettingsUI() {
+      const hostLabel = state.useNoCookieEmbed ? 'youtube-nocookie.com' : 'youtube.com';
+      const spHost = document.getElementById('space-host-pill');
+      const mdHost = document.getElementById('media-host-pill');
+      if (spHost) spHost.textContent = hostLabel;
+      if (mdHost) mdHost.textContent = `Host: ${hostLabel}`;
+
+      const fbPill = document.getElementById('space-fallback-pill');
+      if (fbPill) {
+        fbPill.textContent = state.useFallbackBackdrop ? 'Animated Only' : 'Video On';
+        fbPill.classList.toggle('bg-indigo-500/40', !!state.useFallbackBackdrop);
+      }
+    }
+
+    function toggleEmbedHost() {
+      state.useNoCookieEmbed = !state.useNoCookieEmbed;
+      saveState();
+      updateEmbedSettingsUI();
+      applySpace(state.currentSpaceId);
+      if (state.media.currentUrl) loadMediaUrl(state.media.currentUrl);
+      showToast(`YouTube host: ${state.useNoCookieEmbed ? 'youtube-nocookie.com' : 'youtube.com'}`);
+    }
+
+    function toggleFallbackBackdrop(forceValue) {
+      state.useFallbackBackdrop = typeof forceValue === 'boolean' ? forceValue : !state.useFallbackBackdrop;
+      saveState();
+      updateEmbedSettingsUI();
+      applySpace(state.currentSpaceId);
+      showToast(state.useFallbackBackdrop ? 'Using Animated Gradient Backdrop' : 'Background Video Enabled');
+    }
+
+    function openCurrentSpaceOnYouTube() {
+      const space = getCurrentSpace();
+      if (space && space.videoId) {
+        window.open(`https://www.youtube.com/watch?v=${space.videoId}`, '_blank', 'noopener,noreferrer');
+      }
+    }
+
+    function openCurrentMediaOnYouTube() {
+      const url = state.media.currentUrl || document.getElementById('media-url-input').value.trim();
+      if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    }
+
+    function getAllSpaces() {
+      return [...DEFAULT_SPACES, ...(state.customSpaces || [])];
+    }
+
+    function getCurrentSpace() {
+      const all = getAllSpaces();
+      return all.find(s => s.id === state.currentSpaceId) || all[0];
+    }
+
+    function applySpace(spaceId) {
+      const space = getAllSpaces().find(s => s.id === spaceId) || DEFAULT_SPACES[0];
+      state.currentSpaceId = space.id;
+      saveState();
+
+      const cat = SPACE_CATEGORIES.find(c => c.id === space.category) || SPACE_CATEGORIES[0];
+      document.getElementById('ambient-fallback').style.background = cat.gradient;
+
+      const iframe = document.getElementById('yt-bg-iframe');
+      if (state.useFallbackBackdrop) {
+        iframe.classList.remove('loaded');
+        iframe.src = 'about:blank';
+      } else {
+        const muteParam = state.spaceAudioOn ? 0 : 1;
+        iframe.classList.remove('loaded');
+        iframe.src = `${getYouTubeEmbedBase()}/${space.videoId}?autoplay=1&mute=${muteParam}&controls=0&loop=1&playlist=${space.videoId}&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&enablejsapi=1${getOriginParam()}`;
+        iframe.onload = () => iframe.classList.add('loaded');
+      }
+
+      // Update HUD & Spaces widget
+      document.getElementById('hud-space-emoji').textContent = cat.emoji;
+      document.getElementById('hud-space-name').textContent = space.name;
+      document.getElementById('space-current-title').textContent = space.name;
+      document.getElementById('space-current-cat').textContent = `${cat.emoji} ${cat.label}`;
+      const isFav = state.favoriteSpaceIds.includes(space.id);
+      document.getElementById('space-fav-btn').textContent = isFav ? '♥' : '♡';
+      document.getElementById('space-fav-btn').classList.toggle('text-pink-400', isFav);
+
+      renderSpacesList();
+    }
+
+    function renderSpaceCategories() {
+      const container = document.getElementById('space-category-tabs');
+      container.innerHTML = SPACE_CATEGORIES.map(cat => {
+        const active = state.activeSpaceCategory === cat.id;
+        return `<button onclick="selectSpaceCategory('${cat.id}')" class="px-2.5 py-1 rounded-lg text-xs transition ${active ? 'bg-indigo-500 text-white font-medium' : 'bg-white/5 hover:bg-white/15 text-zinc-300'}">${cat.emoji} ${cat.label}</button>`;
+      }).join('');
+    }
+
+    function selectSpaceCategory(catId) {
+      state.activeSpaceCategory = catId;
+      saveState();
+      renderSpaceCategories();
+      renderSpacesList();
+    }
+
+    function renderSpacesList() {
+      const container = document.getElementById('spaces-list-container');
+      const form = document.getElementById('custom-space-form');
+      const cat = state.activeSpaceCategory;
+
+      if (cat === 'custom') {
+        form.classList.remove('hidden');
+        form.classList.add('flex');
+      } else {
+        form.classList.add('hidden');
+        form.classList.remove('flex');
+      }
+
+      let list = getAllSpaces();
+      if (cat === 'favorites') {
+        list = list.filter(s => state.favoriteSpaceIds.includes(s.id));
+      } else if (cat === 'custom') {
+        list = state.customSpaces || [];
+      } else {
+        list = list.filter(s => s.category === cat);
+      }
+
+      if (list.length === 0) {
+        container.innerHTML = `<div class="col-span-2 text-center text-xs text-zinc-400 py-6">No spaces here yet.</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(s => {
+        const active = s.id === state.currentSpaceId;
+        const isCustom = s.id.startsWith('custom-');
+        return `
+          <div onclick="applySpace('${s.id}')" class="group relative p-2.5 rounded-xl cursor-pointer border transition ${active ? 'bg-indigo-500/25 border-indigo-400' : 'bg-white/5 hover:bg-white/10 border-white/5'}">
+            <div class="text-xs font-medium truncate pr-4">${s.name}</div>
+            <div class="text-[10px] text-zinc-400 mt-0.5">${active ? '● Playing' : 'Click to enter'}</div>
+            ${isCustom ? `<button onclick="event.stopPropagation(); deleteCustomSpace('${s.id}')" class="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-red-400 text-[10px] px-1">✕</button>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function cycleSpace(dir) {
+      const all = getAllSpaces();
+      const idx = all.findIndex(s => s.id === state.currentSpaceId);
+      const next = all[(idx + dir + all.length) % all.length];
+      applySpace(next.id);
+    }
+
+    function shuffleSpace() {
+      const all = getAllSpaces();
+      const others = all.filter(s => s.id !== state.currentSpaceId);
+      const pick = others[Math.floor(Math.random() * others.length)] || all[0];
+      applySpace(pick.id);
+      showToast(`Shuffled to ${pick.name}`);
+    }
+
+    function toggleFavoriteCurrentSpace() {
+      const id = state.currentSpaceId;
+      const idx = state.favoriteSpaceIds.indexOf(id);
+      if (idx >= 0) state.favoriteSpaceIds.splice(idx, 1);
+      else state.favoriteSpaceIds.push(id);
+      saveState();
+      applySpace(id);
+    }
+
+    function extractYouTubeId(url) {
+      const m = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+      return m ? m[1] : null;
+    }
+
+    function addCustomSpace(e) {
+      e.preventDefault();
+      const url = document.getElementById('custom-space-url').value.trim();
+      const name = document.getElementById('custom-space-name').value.trim();
+      const cat = document.getElementById('custom-space-cat').value;
+      const vid = extractYouTubeId(url);
+      if (!vid) { showToast('Invalid YouTube URL'); return; }
+      const newSpace = { id: 'custom-' + Date.now(), name, category: cat, videoId: vid };
+      state.customSpaces.push(newSpace);
+      saveState();
+      document.getElementById('custom-space-url').value = '';
+      document.getElementById('custom-space-name').value = '';
+      applySpace(newSpace.id);
+      showToast(`Added "${name}"!`);
+    }
+
+    function deleteCustomSpace(id) {
+      state.customSpaces = state.customSpaces.filter(s => s.id !== id);
+      saveState();
+      renderSpacesList();
+    }
+
+    function toggleSpaceAudio() {
+      state.spaceAudioOn = !state.spaceAudioOn;
+      saveState();
+      updateSpaceAudioUI();
+      const iframe = document.getElementById('yt-bg-iframe');
+      if (iframe && iframe.contentWindow) {
+        iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: state.spaceAudioOn ? 'unMute' : 'mute', args: [] }), '*');
+      }
+    }
+
+    function updateSpaceAudioUI() {
+      document.getElementById('hud-audio-icon-muted').classList.toggle('hidden', state.spaceAudioOn);
+      document.getElementById('hud-audio-icon-on').classList.toggle('hidden', !state.spaceAudioOn);
+      const pill = document.getElementById('space-audio-pill');
+      pill.textContent = state.spaceAudioOn ? 'Sound On' : 'Muted';
+      pill.classList.toggle('bg-indigo-500/40', state.spaceAudioOn);
+    }
+
+    function setDimOverlay(val) {
+      state.dimOverlay = Number(val);
+      document.getElementById('dim-overlay').style.opacity = (state.dimOverlay / 100).toFixed(2);
+      document.getElementById('dim-val').textContent = state.dimOverlay + '%';
+      document.getElementById('dim-slider').value = state.dimOverlay;
+      saveState();
+    }
+
+    /* =========================================================================
+       4. POMODORO & FOCUS TIMER (PRO)
+    ========================================================================= */
+    let timerInterval = null;
+    let timerRunning = false;
+    let timerSeconds = 25 * 60;
+
+    function initTimer() {
+      // Reset daily stats if date changed
+      const today = getTodayISO();
+      if (state.timer.stats.todayDate !== today) {
+        state.timer.stats.todayDate = today;
+        state.timer.stats.todayMins = 0;
+        state.timer.stats.todaySessions = 0;
+        saveState();
+      }
+      document.getElementById('set-pomo').value = state.timer.durations.pomodoro;
+      document.getElementById('set-short').value = state.timer.durations.short;
+      document.getElementById('set-long').value = state.timer.durations.long;
+      document.getElementById('set-autostart').checked = state.timer.autoStart;
+      document.getElementById('set-chime').value = state.timer.chime;
+      setTimerMode(state.timer.mode, false);
+      updateTimerStatsUI();
+      renderLinkedTask();
+    }
+
+    function setTimerMode(mode, shouldSave = true) {
+      pauseTimer();
+      state.timer.mode = mode;
+      if (shouldSave) saveState();
+      timerSeconds = mode === 'stopwatch' ? 0 : (state.timer.durations[mode] || 25) * 60;
+      document.querySelectorAll('.timer-mode-btn').forEach(b => {
+        const active = b.dataset.mode === mode;
+        b.classList.toggle('bg-indigo-500', active);
+        b.classList.toggle('text-white', active);
+        b.classList.toggle('text-zinc-400', !active);
+      });
+      updateTimerDisplay();
+    }
+
+    function updateTimerDisplay() {
+      const m = Math.floor(timerSeconds / 60);
+      const s = timerSeconds % 60;
+      const formatted = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      document.getElementById('timer-display').textContent = formatted;
+      const modeNames = { pomodoro: 'Focus', short: 'Short Break', long: 'Long Break', stopwatch: 'Deep Work' };
+      document.getElementById('timer-session-label').textContent = `Session ${state.timer.sessionCount} • ${modeNames[state.timer.mode]}`;
+      if (timerRunning) document.title = `${formatted} • LifeAt Studio`;
+      else document.title = 'LifeAt Studio — Virtual Focus Workspace';
+    }
+
+    function toggleTimer() {
+      if (timerRunning) pauseTimer();
+      else startTimer();
+    }
+
+    function startTimer() {
+      if (timerRunning) return;
+      timerRunning = true;
+      document.getElementById('timer-start-btn').textContent = 'Pause';
+      let stopwatchMinuteAcc = 0;
+
+      timerInterval = setInterval(() => {
+        if (state.timer.mode === 'stopwatch') {
+          timerSeconds++;
+          stopwatchMinuteAcc++;
+          if (stopwatchMinuteAcc >= 60) {
+            stopwatchMinuteAcc = 0;
+            recordFocusMinutes(1, false);
+          }
+          updateTimerDisplay();
+        } else {
+          if (timerSeconds > 0) {
+            timerSeconds--;
+            updateTimerDisplay();
+          } else {
+            onTimerComplete();
+          }
+        }
+      }, 1000);
+    }
+
+    function pauseTimer() {
+      timerRunning = false;
+      clearInterval(timerInterval);
+      document.getElementById('timer-start-btn').textContent = 'Start';
+      updateTimerDisplay();
+    }
+
+    function resetTimer() {
+      setTimerMode(state.timer.mode, false);
+    }
+
+    function onTimerComplete() {
+      pauseTimer();
+      playAlarmChime();
+      if (state.timer.mode === 'pomodoro') {
+        recordFocusMinutes(state.timer.durations.pomodoro, true);
+        state.timer.sessionCount++;
+        showToast('Pomodoro complete! Time for a break.');
+        const nextMode = (state.timer.sessionCount % 4 === 1) ? 'long' : 'short';
+        setTimerMode(nextMode);
+      } else {
+        showToast('Break finished! Ready to focus.');
+        setTimerMode('pomodoro');
+      }
+      if (state.timer.autoStart) startTimer();
+    }
+
+    function recordFocusMinutes(mins, completedSession) {
+      state.timer.stats.todayMins += mins;
+      state.timer.stats.totalMins += mins;
+      if (completedSession) {
+        state.timer.stats.todaySessions++;
+        state.timer.stats.totalSessions++;
+      }
+      saveState();
+      updateTimerStatsUI();
+    }
+
+    function updateTimerStatsUI() {
+      document.getElementById('timer-today-mins').textContent = state.timer.stats.todayMins + 'm';
+      document.getElementById('timer-today-sessions').textContent = state.timer.stats.todaySessions;
+      document.getElementById('timer-total-mins').textContent = state.timer.stats.totalMins + 'm';
+    }
+
+    function toggleTimerSettings() {
+      document.getElementById('timer-settings-panel').classList.toggle('hidden');
+    }
+
+    function applyTimerPreset(p, s, l) {
+      document.getElementById('set-pomo').value = p;
+      document.getElementById('set-short').value = s;
+      document.getElementById('set-long').value = l;
+      saveTimerSettings();
+    }
+
+    function saveTimerSettings() {
+      state.timer.durations.pomodoro = Math.max(1, Number(document.getElementById('set-pomo').value) || 25);
+      state.timer.durations.short = Math.max(1, Number(document.getElementById('set-short').value) || 5);
+      state.timer.durations.long = Math.max(1, Number(document.getElementById('set-long').value) || 15);
+      state.timer.autoStart = document.getElementById('set-autostart').checked;
+      state.timer.chime = document.getElementById('set-chime').value;
+      saveState();
+      if (!timerRunning) setTimerMode(state.timer.mode, false);
+    }
+
+    function playAlarmChime() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const type = state.timer.chime || 'bell';
+        const now = ctx.currentTime;
+
+        if (type === 'bell') {
+          [523.25, 659.25, 783.99].forEach((freq, i) => {
+            const osc = ctx.createOscillator(), g = ctx.createGain();
+            osc.type = 'sine'; osc.frequency.setValueAtTime(freq, now + i * 0.14);
+            g.gain.setValueAtTime(0.001, now + i * 0.14);
+            g.gain.exponentialRampToValueAtTime(0.22, now + i * 0.14 + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 1.1);
+            osc.connect(g).connect(ctx.destination);
+            osc.start(now + i * 0.14); osc.stop(now + i * 0.14 + 1.2);
+          });
+        } else if (type === 'chime') {
+          [880, 1174.66].forEach((freq, i) => {
+            const osc = ctx.createOscillator(), g = ctx.createGain();
+            osc.type = 'triangle'; osc.frequency.setValueAtTime(freq, now + i * 0.2);
+            g.gain.setValueAtTime(0.18, now + i * 0.2);
+            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.2 + 1.4);
+            osc.connect(g).connect(ctx.destination);
+            osc.start(now + i * 0.2); osc.stop(now + i * 0.2 + 1.5);
+          });
+        } else if (type === 'digital') {
+          [0, 0.2, 0.4].forEach(offset => {
+            const osc = ctx.createOscillator(), g = ctx.createGain();
+            osc.type = 'square'; osc.frequency.setValueAtTime(980, now + offset);
+            g.gain.setValueAtTime(0.08, now + offset);
+            g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.12);
+            osc.connect(g).connect(ctx.destination);
+            osc.start(now + offset); osc.stop(now + offset + 0.14);
+          });
+        } else { // bowl
+          [220, 440.5, 659].forEach(freq => {
+            const osc = ctx.createOscillator(), g = ctx.createGain();
+            osc.type = 'sine'; osc.frequency.setValueAtTime(freq, now);
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.exponentialRampToValueAtTime(0.14, now + 0.15);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 2.8);
+            osc.connect(g).connect(ctx.destination);
+            osc.start(now); osc.stop(now + 2.9);
+          });
+        }
+      } catch (e) {}
+    }
+
+    function linkTaskToTimer(taskId) {
+      state.timer.linkedTaskId = taskId;
+      saveState();
+      renderLinkedTask();
+      if (document.getElementById('widget-timer').classList.contains('hidden-widget')) toggleWidget('timer');
+      showToast('Linked task to Focus Timer');
+    }
+
+    function unlinkTask() {
+      state.timer.linkedTaskId = null;
+      saveState();
+      renderLinkedTask();
+    }
+
+    function completeLinkedTask() {
+      const task = state.tasks.items.find(t => t.id === state.timer.linkedTaskId);
+      if (task) {
+        task.done = true;
+        state.timer.linkedTaskId = null;
+        saveState();
+        renderTasks();
+        renderLinkedTask();
+        showToast('Task completed!');
+      }
+    }
+
+    function renderLinkedTask() {
+      const box = document.getElementById('timer-linked-task');
+      const task = state.tasks.items.find(t => t.id === state.timer.linkedTaskId && !t.done);
+      if (!task) { box.classList.add('hidden'); return; }
+      box.classList.remove('hidden');
+      document.getElementById('timer-linked-task-text').textContent = task.title;
+    }
+
+    /* =========================================================================
+       5. MEDIA PLAYER (SPOTIFY / YOUTUBE / APPLE MUSIC)
+    ========================================================================= */
+    function convertToEmbedUrl(url) {
+      if (!url) return null;
+      // Spotify
+      const sp = url.match(/open\.spotify\.com\/(track|album|playlist|episode)\/([a-zA-Z0-9]+)/);
+      if (sp) return { src: `https://open.spotify.com/embed/${sp[1]}/${sp[2]}?utm_source=generator&theme=0`, height: 152 };
+      // YouTube Playlist
+      const ytp = url.match(/[?&]list=([a-zA-Z0-9_-]+)/);
+      if (ytp) return { src: `${getYouTubeEmbedBase()}/videoseries?list=${ytp[1]}${getOriginParam()}`, height: 185 };
+      // YouTube Video
+      const ytv = extractYouTubeId(url);
+      if (ytv) return { src: `${getYouTubeEmbedBase()}/${ytv}?rel=0${getOriginParam()}`, height: 185 };
+      // Apple Music
+      if (url.includes('music.apple.com')) {
+        return { src: url.replace('music.apple.com', 'embed.music.apple.com'), height: 175 };
+      }
+      return null;
+    }
+
+    function loadMediaUrl(url) {
+      const embed = convertToEmbedUrl(url);
+      if (!embed) { showToast('Unsupported URL. Use Spotify, YouTube, or Apple Music.'); return; }
+      state.media.currentUrl = url;
+      saveState();
+      document.getElementById('media-url-input').value = url;
+      document.getElementById('media-embed-container').innerHTML = `
+        <iframe src="${embed.src}" width="100%" height="${embed.height}" frameBorder="0" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen loading="lazy" class="rounded-xl"></iframe>
+      `;
+    }
+
+    function loadMediaFromInput(e) {
+      e.preventDefault();
+      loadMediaUrl(document.getElementById('media-url-input').value.trim());
+    }
+
+    function saveCurrentMediaPreset() {
+      const url = document.getElementById('media-url-input').value.trim();
+      if (!convertToEmbedUrl(url)) { showToast('Load a valid media URL first'); return; }
+      const name = 'Mix ' + (state.media.savedPresets.length + 1);
+      state.media.savedPresets.push({ id: 'smp-' + Date.now(), name, url });
+      saveState();
+      renderMediaPresets();
+      showToast('Saved playlist to favorites');
+    }
+
+    function deleteMediaPreset(id) {
+      state.media.savedPresets = state.media.savedPresets.filter(p => p.id !== id);
+      saveState();
+      renderMediaPresets();
+    }
+
+    function renderMediaPresets() {
+      const all = [...DEFAULT_MEDIA_PRESETS, ...(state.media.savedPresets || [])];
+      document.getElementById('media-presets-bar').innerHTML = all.map(p => `
+        <div class="inline-flex items-center bg-white/10 hover:bg-white/15 rounded-lg text-[11px] overflow-hidden">
+          <button onclick="loadMediaUrl('${p.url.replace(/'/g, "\\'")}')" class="px-2.5 py-1 text-zinc-200">${p.name}</button>
+          ${!p.builtIn ? `<button onclick="deleteMediaPreset('${p.id}')" class="px-1.5 py-1 text-zinc-400 hover:text-red-400">✕</button>` : ''}
+        </div>
+      `).join('');
+    }
+
+    /* =========================================================================
+       6. AMBIENT SOUNDBOARD (PRO - 10 PROCEDURAL WEB AUDIO API SOUNDS)
+    ========================================================================= */
+    const SOUND_DEFS = [
+      { id: 'rain', icon: '🌧️', name: 'Rain' },
+      { id: 'thunder', icon: '⛈️', name: 'Thunderstorm Rumble' },
+      { id: 'brown', icon: '🟤', name: 'Brown Noise' },
+      { id: 'pink', icon: '🩷', name: 'Pink Noise' },
+      { id: 'white', icon: '⚪', name: 'White Noise' },
+      { id: 'ocean', icon: '🌊', name: 'Ocean Waves' },
+      { id: 'fire', icon: '🔥', name: 'Cozy Fireplace' },
+      { id: 'wind', icon: '💨', name: 'Soft Wind' },
+      { id: 'gamma', icon: '🧠', name: '40Hz Gamma Focus' },
+      { id: 'alpha', icon: '🧘', name: '10Hz Alpha Calm' }
+    ];
+
+    let audioCtx = null;
+    let masterGain = null;
+    let masterMuted = false;
+    const soundNodes = {};
+
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = masterMuted ? 0 : 1;
+        masterGain.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function createNoiseBuffer(type) {
+      const len = audioCtx.sampleRate * 3;
+      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      if (type === 'white') {
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      } else if (type === 'pink') {
+        let b0=0, b1=0, b2=0, b3=0, b4=0, b5=0, b6=0;
+        for (let i = 0; i < len; i++) {
+          const w = Math.random() * 2 - 1;
+          b0 = 0.99886*b0 + w*0.0555179; b1 = 0.99332*b1 + w*0.0750759;
+          b2 = 0.96900*b2 + w*0.1538520; b3 = 0.86650*b3 + w*0.3104856;
+          b4 = 0.55000*b4 + w*0.5329522; b5 = -0.7616*b5 - w*0.0168980;
+          data[i] = (b0+b1+b2+b3+b4+b5+b6 + w*0.5362) * 0.11;
+          b6 = w * 0.115926;
+        }
+      } else { // brown
+        let last = 0;
+        for (let i = 0; i < len; i++) {
+          const w = Math.random() * 2 - 1;
+          data[i] = (last + 0.02 * w) / 1.02;
+          last = data[i];
+          data[i] *= 3.2;
+        }
+      }
+      return buf;
+    }
+
+    function buildSoundNode(id) {
+      ensureAudioContext();
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0;
+      gain.connect(masterGain);
+
+      if (id === 'white' || id === 'pink' || id === 'brown') {
+        const src = audioCtx.createBufferSource();
+        src.buffer = createNoiseBuffer(id);
+        src.loop = true;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = id === 'white' ? 4000 : (id === 'pink' ? 1800 : 420);
+        src.connect(filter).connect(gain);
+        src.start();
+      } else if (id === 'rain') {
+        const src = audioCtx.createBufferSource();
+        src.buffer = createNoiseBuffer('pink');
+        src.loop = true;
+        const bp = audioCtx.createBiquadFilter();
+        bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 0.5;
+        src.connect(bp).connect(gain);
+        src.start();
+      } else if (id === 'thunder') {
+        const src = audioCtx.createBufferSource();
+        src.buffer = createNoiseBuffer('brown');
+        src.loop = true;
+        const lp = audioCtx.createBiquadFilter();
+        lp.type = 'lowpass'; lp.frequency.value = 110;
+        const lfo = audioCtx.createOscillator();
+        const lfoGain = audioCtx.createGain();
+        lfo.frequency.value = 0.08; lfoGain.gain.value = 0.35;
+        const modGain = audioCtx.createGain(); modGain.gain.value = 0.65;
+        lfo.connect(lfoGain).connect(modGain.gain);
+        src.connect(lp).connect(modGain).connect(gain);
+        src.start(); lfo.start();
+      } else if (id === 'ocean') {
+        const src = audioCtx.createBufferSource();
+        src.buffer = createNoiseBuffer('pink');
+        src.loop = true;
+        const lp = audioCtx.createBiquadFilter();
+        lp.type = 'lowpass'; lp.frequency.value = 500;
+        const lfo = audioCtx.createOscillator();
+        const lfoGain = audioCtx.createGain();
+        lfo.frequency.value = 0.14; lfoGain.gain.value = 0.4;
+        const modGain = audioCtx.createGain(); modGain.gain.value = 0.55;
+        lfo.connect(lfoGain).connect(modGain.gain);
+        src.connect(lp).connect(modGain).connect(gain);
+        src.start(); lfo.start();
+      } else if (id === 'fire') {
+        const src = audioCtx.createBufferSource();
+        src.buffer = createNoiseBuffer('brown');
+        src.loop = true;
+        const lp = audioCtx.createBiquadFilter();
+        lp.type = 'lowpass'; lp.frequency.value = 320;
+        src.connect(lp).connect(gain);
+        src.start();
+        // Crackle layer
+        const crackleBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 2, audioCtx.sampleRate);
+        const cd = crackleBuf.getChannelData(0);
+        for (let i = 0; i < cd.length; i++) cd[i] = Math.random() > 0.9985 ? (Math.random() * 2 - 1) * 0.9 : 0;
+        const cSrc = audioCtx.createBufferSource();
+        cSrc.buffer = crackleBuf; cSrc.loop = true;
+        const hp = audioCtx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800;
+        cSrc.connect(hp).connect(gain);
+        cSrc.start();
+      } else if (id === 'wind') {
+        const src = audioCtx.createBufferSource();
+        src.buffer = createNoiseBuffer('pink');
+        src.loop = true;
+        const bp = audioCtx.createBiquadFilter();
+        bp.type = 'bandpass'; bp.frequency.value = 420; bp.Q.value = 2.5;
+        const lfo = audioCtx.createOscillator();
+        const lfoGain = audioCtx.createGain();
+        lfo.frequency.value = 0.12; lfoGain.gain.value = 180;
+        lfo.connect(lfoGain).connect(bp.frequency);
+        src.connect(bp).connect(gain);
+        src.start(); lfo.start();
+      } else if (id === 'gamma' || id === 'alpha') {
+        const beat = id === 'gamma' ? 40 : 10;
+        const oscL = audioCtx.createOscillator(), oscR = audioCtx.createOscillator();
+        oscL.frequency.value = 200; oscR.frequency.value = 200 + beat;
+        const panL = audioCtx.createStereoPanner(), panR = audioCtx.createStereoPanner();
+        panL.pan.value = -1; panR.pan.value = 1;
+        const subGain = audioCtx.createGain(); subGain.gain.value = 0.18;
+        oscL.connect(panL).connect(subGain);
+        oscR.connect(panR).connect(subGain);
+        subGain.connect(gain);
+        oscL.start(); oscR.start();
+      }
+      soundNodes[id] = gain;
+      return gain;
+    }
+
+    function setSoundVolume(id, val) {
+      const v = Number(val);
+      state.sounds.volumes[id] = v;
+      saveState();
+      if (v > 0) {
+        const node = soundNodes[id] || buildSoundNode(id);
+        node.gain.setTargetAtTime(v * 0.55, audioCtx.currentTime, 0.08);
+      } else if (soundNodes[id]) {
+        soundNodes[id].gain.setTargetAtTime(0, audioCtx.currentTime, 0.08);
+      }
+      const lbl = document.getElementById(`snd-val-${id}`);
+      if (lbl) lbl.textContent = Math.round(v * 100) + '%';
+    }
+
+    function toggleMasterSoundMute() {
+      masterMuted = !masterMuted;
+      if (masterGain) masterGain.gain.setTargetAtTime(masterMuted ? 0 : 1, audioCtx.currentTime, 0.05);
+      const btn = document.getElementById('sounds-master-btn');
+      btn.textContent = masterMuted ? 'Unmute' : 'Mute All';
+      btn.classList.toggle('bg-red-500/40', masterMuted);
+    }
+
+    function resetAllSounds() {
+      SOUND_DEFS.forEach(s => {
+        setSoundVolume(s.id, 0);
+        const inp = document.getElementById(`snd-rng-${s.id}`);
+        if (inp) inp.value = 0;
+      });
+      showToast('All ambient sounds muted');
+    }
+
+    function renderSoundboard() {
+      document.getElementById('soundboard-list').innerHTML = SOUND_DEFS.map(s => {
+        const v = state.sounds.volumes[s.id] || 0;
+        return `
+          <div class="flex items-center gap-2.5 text-xs">
+            <span class="w-5 text-center">${s.icon}</span>
+            <span class="w-32 truncate text-zinc-200">${s.name}</span>
+            <input id="snd-rng-${s.id}" type="range" min="0" max="1" step="0.01" value="${v}" class="flex-1" oninput="setSoundVolume('${s.id}', this.value)" />
+            <span id="snd-val-${s.id}" class="w-8 text-right text-[11px] text-zinc-400 tabular-nums">${Math.round(v * 100)}%</span>
+          </div>
+        `;
+      }).join('');
+      renderSoundMixSelect();
+    }
+
+    function renderSoundMixSelect() {
+      const sel = document.getElementById('sound-mix-select');
+      sel.innerHTML = `<option value="">Load Soundscape Mix...</option>` +
+        (state.sounds.savedMixes || []).map((m, i) => `<option value="${i}">${m.name}</option>`).join('');
+    }
+
+    function saveSoundMixPreset() {
+      const name = 'Mix ' + ((state.sounds.savedMixes || []).length + 1);
+      state.sounds.savedMixes.push({ name, volumes: { ...state.sounds.volumes } });
+      saveState();
+      renderSoundMixSelect();
+      showToast(`Saved "${name}"`);
+    }
+
+    function loadSoundMixPreset(idx) {
+      if (idx === '') return;
+      const mix = state.sounds.savedMixes[Number(idx)];
+      if (!mix) return;
+      SOUND_DEFS.forEach(s => {
+        const v = mix.volumes[s.id] || 0;
+        setSoundVolume(s.id, v);
+        const inp = document.getElementById(`snd-rng-${s.id}`);
+        if (inp) inp.value = v;
+      });
+      showToast(`Loaded "${mix.name}"`);
+    }
+
+    /* =========================================================================
+       7. UNLIMITED TO-DO LISTS & TASKS (PRO)
+    ========================================================================= */
+    function renderTaskListsTabs() {
+      const container = document.getElementById('task-lists-tabs');
+      container.innerHTML = state.tasks.lists.map(l => {
+        const active = l.id === state.tasks.activeListId;
+        return `
+          <button onclick="selectTaskList('${l.id}')" class="shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs transition ${active ? 'bg-white/15 text-white font-medium' : 'bg-white/5 text-zinc-400 hover:bg-white/10'}">
+            <span class="w-2 h-2 rounded-full" style="background:${l.color}"></span>
+            <span>${l.name}</span>
+          </button>
+        `;
+      }).join('') + `<button onclick="createNewTaskList()" class="shrink-0 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-xs text-zinc-300" title="New List">+</button>`;
+    }
+
+    function selectTaskList(id) {
+      state.tasks.activeListId = id;
+      saveState();
+      renderTaskListsTabs();
+      renderTasks();
+    }
+
+    function createNewTaskList() {
+      const colors = ['#818cf8', '#34d399', '#f472b6', '#fbbf24', '#38bdf8', '#a78bfa'];
+      const n = state.tasks.lists.length + 1;
+      const newList = { id: 'list-' + Date.now(), name: 'List ' + n, color: colors[n % colors.length] };
+      state.tasks.lists.push(newList);
+      state.tasks.activeListId = newList.id;
+      saveState();
+      renderTaskListsTabs();
+      renderTasks();
+    }
+
+    function addTask(e) {
+      e.preventDefault();
+      const title = document.getElementById('new-task-title').value.trim();
+      if (!title) return;
+      state.tasks.items.unshift({
+        id: 't-' + Date.now(),
+        listId: state.tasks.activeListId,
+        title,
+        priority: document.getElementById('new-task-priority').value,
+        tag: document.getElementById('new-task-tag').value.trim(),
+        due: document.getElementById('new-task-due').value,
+        done: false
+      });
+      document.getElementById('new-task-title').value = '';
+      document.getElementById('new-task-tag').value = '';
+      saveState();
+      renderTasks();
+    }
+
+    function toggleTaskDone(id) {
+      const t = state.tasks.items.find(x => x.id === id);
+      if (t) {
+        t.done = !t.done;
+        if (t.done && state.timer.linkedTaskId === id) state.timer.linkedTaskId = null;
+        saveState();
+        renderTasks();
+        renderLinkedTask();
+      }
+    }
+
+    function deleteTask(id) {
+      state.tasks.items = state.tasks.items.filter(x => x.id !== id);
+      if (state.timer.linkedTaskId === id) state.timer.linkedTaskId = null;
+      saveState();
+      renderTasks();
+      renderLinkedTask();
+    }
+
+    function setTaskFilter(f) {
+      state.tasks.filter = f;
+      document.querySelectorAll('.task-filter-btn').forEach(b => {
+        const active = b.dataset.filter === f;
+        b.classList.toggle('bg-indigo-500/30', active);
+        b.classList.toggle('text-indigo-200', active);
+        b.classList.toggle('text-zinc-400', !active);
+      });
+      renderTasks();
+    }
+
+    function renderTasks() {
+      let items = state.tasks.items.filter(t => t.listId === state.tasks.activeListId);
+      if (state.tasks.filter === 'active') items = items.filter(t => !t.done);
+      if (state.tasks.filter === 'completed') items = items.filter(t => t.done);
+
+      document.getElementById('tasks-count-label').textContent = `${items.length} task${items.length === 1 ? '' : 's'}`;
+      const pColors = { high: 'text-red-400', med: 'text-amber-400', low: 'text-emerald-400' };
+
+      const container = document.getElementById('tasks-container');
+      if (items.length === 0) {
+        container.innerHTML = `<div class="text-center text-xs text-zinc-500 py-6">No tasks in this view.</div>`;
+        return;
+      }
+
+      container.innerHTML = items.map(t => `
+        <div class="group flex items-start gap-2.5 p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 transition">
+          <button onclick="toggleTaskDone('${t.id}')" class="mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 text-[10px] ${t.done ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-zinc-400 hover:border-indigo-400'}">${t.done ? '✓' : ''}</button>
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-medium break-words ${t.done ? 'task-done-text' : 'text-zinc-100'}">${t.title}</div>
+            <div class="flex flex-wrap items-center gap-1.5 mt-1 text-[10px]">
+              <span class="${pColors[t.priority]} uppercase font-semibold">${t.priority}</span>
+              ${t.tag ? `<span class="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300">#${t.tag}</span>` : ''}
+              ${t.due ? `<span class="text-zinc-400">📅 ${t.due}</span>` : ''}
+            </div>
+          </div>
+          <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+            ${!t.done ? `<button onclick="linkTaskToTimer('${t.id}')" title="Focus on this" class="w-6 h-6 rounded-lg bg-indigo-500/25 hover:bg-indigo-500 text-indigo-200 hover:text-white text-[10px] flex items-center justify-center">⏱</button>` : ''}
+            <button onclick="deleteTask('${t.id}')" title="Delete" class="w-6 h-6 rounded-lg hover:bg-red-500/25 text-zinc-400 hover:text-red-300 text-[10px] flex items-center justify-center">✕</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    /* =========================================================================
+       8. UNLIMITED NOTES (PRO)
+    ========================================================================= */
+    function createNewNote() {
+      const note = { id: 'n-' + Date.now(), title: 'Untitled Note', tags: '', pinned: false, body: '', updatedAt: Date.now() };
+      state.notes.items.unshift(note);
+      state.notes.activeNoteId = note.id;
+      saveState();
+      renderNotesList();
+      loadActiveNoteIntoEditor();
+    }
+
+    function selectNote(id) {
+      state.notes.activeNoteId = id;
+      saveState();
+      renderNotesList();
+      loadActiveNoteIntoEditor();
+    }
+
+    function loadActiveNoteIntoEditor() {
+      const note = state.notes.items.find(n => n.id === state.notes.activeNoteId) || state.notes.items[0];
+      if (!note) {
+        document.getElementById('note-title-input').value = '';
+        document.getElementById('note-tags-input').value = '';
+        document.getElementById('note-body-input').value = '';
+        return;
+      }
+      state.notes.activeNoteId = note.id;
+      document.getElementById('note-title-input').value = note.title;
+      document.getElementById('note-tags-input').value = note.tags || '';
+      document.getElementById('note-body-input').value = note.body || '';
+      document.getElementById('note-pin-btn').classList.toggle('bg-amber-500/30', !!note.pinned);
+      updateNoteWordCount();
+    }
+
+    function updateActiveNote() {
+      const note = state.notes.items.find(n => n.id === state.notes.activeNoteId);
+      if (!note) return;
+      note.title = document.getElementById('note-title-input').value || 'Untitled';
+      note.tags = document.getElementById('note-tags-input').value;
+      note.body = document.getElementById('note-body-input').value;
+      note.updatedAt = Date.now();
+      saveState();
+      updateNoteWordCount();
+      renderNotesList();
+    }
+
+    function updateNoteWordCount() {
+      const text = document.getElementById('note-body-input').value.trim();
+      const words = text ? text.split(/\s+/).length : 0;
+      document.getElementById('note-word-count').textContent = `${words}w • ${text.length}c`;
+    }
+
+    function togglePinActiveNote() {
+      const note = state.notes.items.find(n => n.id === state.notes.activeNoteId);
+      if (!note) return;
+      note.pinned = !note.pinned;
+      saveState();
+      loadActiveNoteIntoEditor();
+      renderNotesList();
+    }
+
+    function deleteActiveNote() {
+      if (state.notes.items.length <= 1) { showToast('Keep at least one note'); return; }
+      state.notes.items = state.notes.items.filter(n => n.id !== state.notes.activeNoteId);
+      state.notes.activeNoteId = state.notes.items[0].id;
+      saveState();
+      renderNotesList();
+      loadActiveNoteIntoEditor();
+    }
+
+    function insertNoteFormat(prefix, suffix) {
+      const ta = document.getElementById('note-body-input');
+      const start = ta.selectionStart, end = ta.selectionEnd;
+      const sel = ta.value.substring(start, end);
+      ta.value = ta.value.substring(0, start) + prefix + sel + suffix + ta.value.substring(end);
+      ta.focus();
+      ta.selectionStart = ta.selectionEnd = start + prefix.length + sel.length;
+      updateActiveNote();
+    }
+
+    function insertNoteTimestamp() {
+      const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      insertNoteFormat(`[${stamp}] `, '');
+    }
+
+    function renderNotesList() {
+      const q = (document.getElementById('notes-search').value || '').toLowerCase();
+      let list = [...state.notes.items].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updatedAt - a.updatedAt);
+      if (q) list = list.filter(n => n.title.toLowerCase().includes(q) || (n.tags || '').toLowerCase().includes(q) || (n.body || '').toLowerCase().includes(q));
+
+      document.getElementById('notes-list').innerHTML = list.map(n => {
+        const active = n.id === state.notes.activeNoteId;
+        return `
+          <div onclick="selectNote('${n.id}')" class="p-2 rounded-lg cursor-pointer transition ${active ? 'bg-indigo-500/25 border border-indigo-400/40' : 'hover:bg-white/5'}">
+            <div class="text-xs font-medium truncate">${n.pinned ? '📌 ' : ''}${n.title}</div>
+            <div class="text-[10px] text-zinc-400 truncate mt-0.5">${n.body || 'Empty note'}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* =========================================================================
+       9. DAILY PLANNER & MULTIPLE CALENDARS (PRO)
+    ========================================================================= */
+    let plannerDate = getTodayISO();
+
+    function shiftPlannerDate(days) {
+      const d = new Date(plannerDate + 'T12:00:00');
+      d.setDate(d.getDate() + days);
+      plannerDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      renderPlanner();
+    }
+
+    function setPlannerToday() {
+      plannerDate = getTodayISO();
+      renderPlanner();
+    }
+
+    function renderCalendarsSidebar() {
+      document.getElementById('planner-calendars-list').innerHTML = state.planner.calendars.map(c => `
+        <div class="flex items-center justify-between gap-1.5 text-xs">
+          <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+            <input type="checkbox" ${c.visible ? 'checked' : ''} onchange="toggleCalendarVisibility('${c.id}')" class="accent-indigo-500" />
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${c.color}"></span>
+            <span class="truncate text-zinc-200">${c.name}</span>
+          </label>
+          ${state.planner.calendars.length > 1 ? `<button onclick="deleteCalendar('${c.id}')" class="text-zinc-500 hover:text-red-400 text-[10px]">✕</button>` : ''}
+        </div>
+      `).join('');
+    }
+
+    function toggleCalendarVisibility(id) {
+      const c = state.planner.calendars.find(x => x.id === id);
+      if (c) { c.visible = !c.visible; saveState(); renderPlanner(); }
+    }
+
+    function addCalendar(e) {
+      e.preventDefault();
+      const name = document.getElementById('new-cal-name').value.trim();
+      const color = document.getElementById('new-cal-color').value;
+      if (!name) return;
+      state.planner.calendars.push({ id: 'cal-' + Date.now(), name, color, visible: true });
+      document.getElementById('new-cal-name').value = '';
+      saveState();
+      renderCalendarsSidebar();
+    }
+
+    function deleteCalendar(id) {
+      state.planner.calendars = state.planner.calendars.filter(c => c.id !== id);
+      saveState();
+      renderCalendarsSidebar();
+      renderPlanner();
+    }
+
+    function formatHour(h) {
+      const suffix = h >= 12 ? 'PM' : 'AM';
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return `${h12}:00 ${suffix}`;
+    }
+
+    function renderPlanner() {
+      const d = new Date(plannerDate + 'T12:00:00');
+      document.getElementById('planner-date-label').textContent = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+      const visibleCalIds = new Set(state.planner.calendars.filter(c => c.visible).map(c => c.id));
+      const dayEvents = state.planner.events.filter(ev => ev.date === plannerDate && visibleCalIds.has(ev.calId));
+
+      let html = '';
+      for (let h = 6; h <= 23; h++) {
+        const slotEvents = dayEvents.filter(ev => ev.start === h);
+        html += `
+          <div class="flex items-start gap-2 min-h-[36px] border-t border-white/5 pt-1 group">
+            <div class="w-16 text-[10px] text-zinc-400 tabular-nums pt-0.5 shrink-0">${formatHour(h)}</div>
+            <div onclick="openEventModal(${h})" class="flex-1 min-h-[30px] rounded-lg hover:bg-white/5 cursor-pointer flex flex-col gap-1 p-0.5">
+              ${slotEvents.map(ev => {
+                const cal = state.planner.calendars.find(c => c.id === ev.calId) || { color: '#818cf8' };
+                return `
+                  <div onclick="event.stopPropagation()" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs border-l-4 bg-white/10" style="border-color:${cal.color}">
+                    <div class="min-w-0">
+                      <div class="font-medium truncate">${ev.title}</div>
+                      <div class="text-[10px] text-zinc-400">${formatHour(ev.start)} – ${formatHour(ev.end)} ${ev.notes ? '• ' + ev.notes : ''}</div>
+                    </div>
+                    <button onclick="deletePlannerEvent('${ev.id}')" class="text-zinc-400 hover:text-red-400 text-[10px] ml-2">✕</button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+      document.getElementById('planner-timeline').innerHTML = html;
+    }
+
+    function openEventModal(defaultHour = 9) {
+      const startSel = document.getElementById('ev-start');
+      const endSel = document.getElementById('ev-end');
+      let opts = '';
+      for (let h = 6; h <= 23; h++) opts += `<option value="${h}">${formatHour(h)}</option>`;
+      startSel.innerHTML = opts;
+      endSel.innerHTML = opts + `<option value="24">12:00 AM</option>`;
+      startSel.value = defaultHour;
+      endSel.value = Math.min(24, defaultHour + 1);
+
+      document.getElementById('ev-cal').innerHTML = state.planner.calendars.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+      document.getElementById('ev-title').value = '';
+      document.getElementById('ev-notes').value = '';
+      document.getElementById('event-modal').classList.remove('hidden');
+    }
+
+    function closeEventModal() {
+      document.getElementById('event-modal').classList.add('hidden');
+    }
+
+    function savePlannerEvent(e) {
+      e.preventDefault();
+      const start = Number(document.getElementById('ev-start').value);
+      const end = Math.max(start + 1, Number(document.getElementById('ev-end').value));
+      state.planner.events.push({
+        id: 'ev-' + Date.now(),
+        date: plannerDate,
+        start, end,
+        calId: document.getElementById('ev-cal').value,
+        title: document.getElementById('ev-title').value.trim(),
+        notes: document.getElementById('ev-notes').value.trim()
+      });
+      saveState();
+      closeEventModal();
+      renderPlanner();
+    }
+
+    function deletePlannerEvent(id) {
+      state.planner.events = state.planner.events.filter(ev => ev.id !== id);
+      saveState();
+      renderPlanner();
+    }
+
+    /* =========================================================================
+       10. STORAGE, STATS & JSON BACKUP / RESTORE
+    ========================================================================= */
+    function openBackupModal() {
+      document.getElementById('stat-today').textContent = state.timer.stats.todayMins + 'm';
+      document.getElementById('stat-alltime').textContent = state.timer.stats.totalMins + 'm';
+      document.getElementById('stat-sessions').textContent = state.timer.stats.totalSessions;
+
+      const bytes = new Blob([localStorage.getItem(STORAGE_KEY) || '']).size;
+      const kb = (bytes / 1024).toFixed(1);
+      const pct = Math.min(100, Math.max(1, (bytes / (5 * 1024 * 1024)) * 100));
+      document.getElementById('storage-usage-text').textContent = `${kb} KB / 5,120 KB`;
+      document.getElementById('storage-usage-bar').style.width = pct + '%';
+
+      document.getElementById('backup-modal').classList.remove('hidden');
+    }
+
+    function closeBackupModal() {
+      document.getElementById('backup-modal').classList.add('hidden');
+    }
+
+    function exportWorkspace() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `lifeat-studio-backup-${getTodayISO()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Workspace exported (.json)');
+    }
+
+    function importWorkspace(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const imported = JSON.parse(ev.target.result);
+          if (!imported || !imported.widgets) throw new Error('Invalid');
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(imported));
+          location.reload();
+        } catch (err) {
+          showToast('Invalid workspace backup file');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function openResetConfirm() {
+      document.getElementById('reset-confirm-modal').classList.remove('hidden');
+    }
+
+    function closeResetConfirm() {
+      document.getElementById('reset-confirm-modal').classList.add('hidden');
+    }
+
+    function confirmResetWorkspace() {
+      localStorage.removeItem(STORAGE_KEY);
+      location.reload();
+    }
+
+    /* =========================================================================
+       11. KEYBOARD SHORTCUTS & BOOTSTRAP
+    ========================================================================= */
+    window.addEventListener('keydown', e => {
+      const tag = document.activeElement?.tagName;
+      const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      if (e.key === 'Escape') {
+        if (document.body.classList.contains('zen-mode')) toggleZenMode();
+        closeEventModal(); closeBackupModal(); closeResetConfirm();
+        return;
+      }
+      if (isTyping) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        toggleTimer();
+      } else if (e.key.toLowerCase() === 'z') {
+        toggleZenMode();
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initWidgets();
+      updateOriginWarningUI();
+      updateEmbedSettingsUI();
+      renderSpaceCategories();
+      applySpace(state.currentSpaceId);
+      updateSpaceAudioUI();
+      setDimOverlay(state.dimOverlay);
+      initTimer();
+      renderMediaPresets();
+      loadMediaUrl(state.media.currentUrl);
+      renderSoundboard();
+      renderTaskListsTabs();
+      renderTasks();
+      renderNotesList();
+      loadActiveNoteIntoEditor();
+      renderCalendarsSidebar();
+      renderPlanner();
+    });
+  </script>
+</body>
+</html>
